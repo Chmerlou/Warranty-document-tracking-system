@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} | Гарантийный реестр{% endblock %}
+
+{% block content %}
+    <section class="page-heading">
+        <h1>{{ page_title }}</h1>
+        <p class="lead-copy">
+            {% if is_editing %}
+                Измените разрешённые данные документа и сохраните форму.
+            {% else %}
+                Заполните данные гарантии. Все поля проверяются на сервере.
+            {% endif %}
+        </p>
+    </section>
+
+    <form class="document-form" method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+            <div class="form-errors" role="alert" tabindex="-1">
+                <h2>Проверьте данные формы</h2>
+                {{ form.non_field_errors }}
+            </div>
+        {% endif %}
+
+        <div class="document-form__grid">
+            {% for field in form %}
+                <div class="form-field{% if field.errors %} form-field--invalid{% endif %}">
+                    {{ field.label_tag }}
+                    {{ field }}
+                    {% if field.help_text %}
+                        <p class="form-help" id="{{ field.id_for_label }}_helptext">
+                            {{ field.help_text }}
+                        </p>
+                    {% endif %}
+                    {% for error in field.errors %}
+                        <p class="form-error" role="alert">{{ error }}</p>
+                    {% endfor %}
+                </div>
+            {% endfor %}
+        </div>
+
+        <div class="form-actions">
+            <button class="button-link" type="submit">{{ submit_label }}</button>
+            {% if document %}
+                <a class="button-link button-link--secondary" href="{{ document.get_absolute_url }}">
+                    Отмена
+                </a>
+            {% else %}
+                <a class="button-link button-link--secondary" href="{% url 'warranties:list' %}">
+                    Отмена
+                </a>
+            {% endif %}
+        </div>
+    </form>
+{% endblock %}

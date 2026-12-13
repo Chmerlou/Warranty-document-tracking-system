@@ -39,13 +39,44 @@
                 <dt>Осталось дней</dt>
                 <dd>{{ document.days_left }}</dd>
             </dl>
+            <section class="document-scan" aria-labelledby="document-scan-title">
+                <h2 id="document-scan-title">Скан документа</h2>
+                {% if document.scan_image %}
+                    <a href="{{ document.scan_image.url }}">
+                        <img
+                            class="document-scan__image"
+                            src="{{ document.scan_image.url }}"
+                            alt="Скан гарантийного документа {{ document.doc_number }}"
+                        >
+                    </a>
+                {% else %}
+                    <p class="form-help">Скан документа не загружен.</p>
+                {% endif %}
+            </section>
             <p>{{ document.expiration_notice }}</p>
-            <a
-                class="button-link button-link--secondary"
-                href="{% url 'warranties:list' %}"
-            >
-                Вернуться к документам
-            </a>
+            <div class="action-row">
+                <a class="button-link" href="{% url 'warranties:update' document.slug %}">
+                    Редактировать
+                </a>
+                {% if document.state != "annulled" %}
+                    <form
+                        method="post"
+                        action="{% url 'warranties:annul' document.slug %}"
+                        class="inline-form"
+                    >
+                        {% csrf_token %}
+                        <button class="button-link button-link--danger" type="submit">
+                            Аннулировать
+                        </button>
+                    </form>
+                {% endif %}
+                <a
+                    class="button-link button-link--secondary"
+                    href="{% url 'warranties:list' %}"
+                >
+                    Вернуться к документам
+                </a>
+            </div>
         </section>
     {% else %}
         <section class="error-state">

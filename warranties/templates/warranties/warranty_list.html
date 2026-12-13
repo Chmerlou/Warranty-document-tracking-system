@@ -10,6 +10,9 @@
         </p>
         <p class="record-count">Найдено документов: {{ document_count }}</p>
         <div class="action-row mt-4">
+            <a class="button-link" href="{% url 'warranties:create' %}">
+                Добавить документ
+            </a>
             <a class="button-link" href="{% url 'warranties:search' %}">
                 Найти документ
             </a>
@@ -23,66 +26,39 @@
     </section>
 
     <form class="filter-panel" method="get" role="search">
+        {% if filter_form.non_field_errors %}
+            <div class="form-errors" role="alert">
+                {{ filter_form.non_field_errors }}
+            </div>
+        {% endif %}
         <div class="filter-panel__grid">
             <div class="form-field filter-panel__query">
-                <label for="document-query">Номер или название</label>
-                <input
-                    class="form-control"
-                    type="search"
-                    id="document-query"
-                    name="q"
-                    value="{{ query }}"
-                    placeholder="Документ, товар, клиент или продавец"
-                >
+                {{ filter_form.q.label_tag }}
+                {{ filter_form.q }}
+                {% for error in filter_form.q.errors %}
+                    <p class="form-error" role="alert">{{ error }}</p>
+                {% endfor %}
             </div>
             <div class="form-field">
-                <label for="document-status">Статус</label>
-                <select class="form-control" id="document-status" name="status">
-                    <option value="">Все статусы</option>
-                    <option value="active" {% if selected_status == "active" %}selected{% endif %}>
-                        Действующие
-                    </option>
-                    <option value="expired" {% if selected_status == "expired" %}selected{% endif %}>
-                        Истёкшие
-                    </option>
-                    <option value="today" {% if selected_status == "today" %}selected{% endif %}>
-                        Заканчиваются сегодня
-                    </option>
-                    <option value="annulled" {% if selected_status == "annulled" %}selected{% endif %}>
-                        Аннулированные
-                    </option>
-                </select>
+                {{ filter_form.status.label_tag }}
+                {{ filter_form.status }}
+                {% for error in filter_form.status.errors %}
+                    <p class="form-error" role="alert">{{ error }}</p>
+                {% endfor %}
             </div>
             <div class="form-field">
-                <label for="document-client">Клиент</label>
-                <select class="form-control" id="document-client" name="client">
-                    <option value="">Все клиенты</option>
-                    {% for client in clients %}
-                        <option
-                            value="{{ client.pk }}"
-                            {% if selected_client == client.pk|stringformat:"s" %}selected{% endif %}
-                        >
-                            {{ client.name }}
-                        </option>
-                    {% endfor %}
-                </select>
+                {{ filter_form.client.label_tag }}
+                {{ filter_form.client }}
+                {% for error in filter_form.client.errors %}
+                    <p class="form-error" role="alert">{{ error }}</p>
+                {% endfor %}
             </div>
             <div class="form-field">
-                <label for="document-sort">Сортировка</label>
-                <select class="form-control" id="document-sort" name="sort">
-                    <option value="expiry" {% if sort == "expiry" %}selected{% endif %}>
-                        Сначала ближайшие
-                    </option>
-                    <option value="expiry_desc" {% if sort == "expiry_desc" %}selected{% endif %}>
-                        Сначала дальние
-                    </option>
-                    <option value="product" {% if sort == "product" %}selected{% endif %}>
-                        По товару
-                    </option>
-                    <option value="client" {% if sort == "client" %}selected{% endif %}>
-                        По клиенту
-                    </option>
-                </select>
+                {{ filter_form.sort.label_tag }}
+                {{ filter_form.sort }}
+                {% for error in filter_form.sort.errors %}
+                    <p class="form-error" role="alert">{{ error }}</p>
+                {% endfor %}
             </div>
         </div>
         <div class="filter-panel__actions">

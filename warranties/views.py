@@ -1,5 +1,6 @@
 """Страницы гарантийных документов на основе Django ORM."""
 
+from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import (
     Avg,
@@ -16,9 +17,11 @@ from django.db.models import (
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from clients.models import Client
 
+from .forms import WarrantyDocumentForm, WarrantyFilterForm
 from .models import WarrantyDocument
 
 
@@ -39,10 +42,16 @@ def _status_expression(today):
 def warranty_list(request: HttpRequest) -> HttpResponse:
     """Показать документы с поиском, фильтрами, сортировкой и страницами."""
     today = timezone.localdate()
-    query = request.GET.get("q", "").strip()
-    status = request.GET.get("status", "").strip()
-    client_id = request.GET.get("client", "").strip()
-    sort = request.GET.get("sort", "expiry").strip()
+    form = WarrantyFilterForm(request.GET or None)
+    query = ""
+    status = ""
+    client = None
+    sort = "expiry"
+    if form.is_bound and form.is_valid():
+        query = form.cleaned_data.get("q", "").strip()
+        status = form.cleaned_data.get("status", "")
+        client = form.cleaned_data.get("client")
+        sort = form.cleaned_data.get("sort") or "expiry"
 
     documents = WarrantyDocument.objects.all()
     if query:
@@ -62,10 +71,8 @@ def warranty_list(request: HttpRequest) -> HttpResponse:
         documents = documents.annulled()
     else:
         status = ""
-    if client_id.isdigit():
-        documents = documents.filter(client_id=int(client_id))
-    elif client_id:
-        client_id = ""
+    if client is not None:
+        documents = documents.filter(client=client)
 
     sort_fields = {
         "expiry": ("end_date", "doc_number"),
@@ -110,11 +117,11 @@ def warranty_list(request: HttpRequest) -> HttpResponse:
             "documents": page_obj,
             "page_obj": page_obj,
             "document_count": paginator.count,
+            "filter_form": form,
             "query": query,
             "selected_status": status,
-            "selected_client": client_id,
+            "selected_client": str(client.pk) if client else "",
             "sort": sort,
-            "clients": Client.objects.order_by("name", "pk"),
         },
     )
 
@@ -146,6 +153,84 @@ def warranty_detail_by_id(
     """Сохранить старые числовые адреса и перенаправить на slug."""
     document = get_object_or_404(WarrantyDocument, pk=document_id)
     return redirect(document.get_absolute_url())
+
+
+def warranty_create(request: HttpRequest) -> HttpResponse:
+    """Создать гарантийный документ после проверки ModelForm."""
+    if request.method == "POST":
+        form = WarrantyDocumentForm(request.POST, request.FILES)
+        if form.is_valid():
+            document = form.save()
+            messages.success(request, "Гарантийный документ создан.")
+            return redirect(document)
+    else:
+        form = WarrantyDocumentForm(
+            initial={"start_date": timezone.localdate()}
+        )
+
+    return render(
+        request,
+        "warranties/warranty_form.html",
+        {
+            "form": form,
+            "is_editing": False,
+            "page_title": "Новый гарантийный документ",
+            "submit_label": "Создать документ",
+        },
+    )
+
+
+def warranty_update(
+    request: HttpRequest,
+    slug: str,
+) -> HttpResponse:
+    """Изменить существующий документ через ModelForm и instance."""
+    document = get_object_or_404(WarrantyDocument, slug=slug)
+    if request.method == "POST":
+        form = WarrantyDocumentForm(
+            request.POST,
+            request.FILES,
+            instance=document,
+        )
+        if form.is_valid():
+            document = form.save()
+            messages.success(
+                request,
+                "Изменения гарантийного документа сохранены.",
+            )
+            return redirect(document)
+    else:
+        form = WarrantyDocumentForm(instance=document)
+
+    return render(
+        request,
+        "warranties/warranty_form.html",
+        {
+            "document": document,
+            "form": form,
+            "is_editing": True,
+            "page_title": f"Редактирование {document.doc_number}",
+            "submit_label": "Сохранить изменения",
+        },
+    )
+
+
+@require_POST
+def warranty_annul(
+    request: HttpRequest,
+    slug: str,
+) -> HttpResponse:
+    """Аннулировать действующий документ, сохранив запись в истории."""
+    document = get_object_or_404(
+        WarrantyDocument.objects.exclude(
+            state=WarrantyDocument.State.ANNULLED
+        ),
+        slug=slug,
+    )
+    document.state = WarrantyDocument.State.ANNULLED
+    document.save(update_fields=["state"])
+    messages.success(request, "Гарантийный документ аннулирован.")
+    return redirect(document)
 
 
 def warranty_search(request: HttpRequest) -> HttpResponse:

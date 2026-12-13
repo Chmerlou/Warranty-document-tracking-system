@@ -1,10 +1,14 @@
 """Тесты ORM-моделей, маршрутов и представлений Django."""
 
+import base64
 from datetime import date, timedelta
+from tempfile import TemporaryDirectory
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.db.models.deletion import ProtectedError
+from django.test import Client as DjangoTestClient
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -77,6 +81,145 @@ class WebPageTests(TestCase):
         self.assertContains(response, "Иванов Иван Иванович")
         self.assertContains(response, "ООО «ТехноМир»")
         self.assertLessEqual(len(queries), 2)
+
+    def test_create_form_get_and_valid_post(self) -> None:
+        create_url = reverse("warranties:create")
+        response = self.client.get(create_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Новый гарантийный документ")
+        self.assertContains(response, "csrfmiddlewaretoken")
+        self.assertNotIn("state", response.context["form"].fields)
+
+        response = self.client.post(
+            create_url,
+            {
+                "doc_number": "wrt-2026-003",
+                "client": self.client_one.pk,
+                "product": self.product_one.pk,
+                "seller": self.seller_one.pk,
+                "start_date": date.today(),
+                "warranty_months": 12,
+                "end_date": date.today() + timedelta(days=365),
+            },
+        )
+        document = WarrantyDocument.objects.get(doc_number="WRT-2026-003")
+        self.assertRedirects(response, document.get_absolute_url())
+
+    def test_create_form_saves_uploaded_scan(self) -> None:
+        image_data = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwC"
+            "AAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        )
+        uploaded_scan = SimpleUploadedFile(
+            "warranty.png",
+            image_data,
+            content_type="image/png",
+        )
+        with TemporaryDirectory() as media_root:
+            with self.settings(MEDIA_ROOT=media_root):
+                response = self.client.post(
+                    reverse("warranties:create"),
+                    {
+                        "doc_number": "WRT-SCAN-001",
+                        "client": self.client_one.pk,
+                        "product": self.product_one.pk,
+                        "seller": self.seller_one.pk,
+                        "start_date": date.today(),
+                        "warranty_months": 12,
+                        "end_date": date.today() + timedelta(days=365),
+                        "scan_image": uploaded_scan,
+                    },
+                )
+                document = WarrantyDocument.objects.get(
+                    doc_number="WRT-SCAN-001"
+                )
+                self.assertRedirects(response, document.get_absolute_url())
+                self.assertTrue(
+                    document.scan_image.storage.exists(
+                        document.scan_image.name
+                    )
+                )
+
+    def test_create_form_shows_validation_errors_without_saving(self) -> None:
+        response = self.client.post(
+            reverse("warranties:create"),
+            {
+                "doc_number": "WRT-FUTURE",
+                "client": self.client_one.pk,
+                "product": self.product_one.pk,
+                "seller": self.seller_one.pk,
+                "start_date": date.today() + timedelta(days=1),
+                "warranty_months": 12,
+                "end_date": date.today(),
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "не может находиться в будущем")
+        self.assertFalse(
+            WarrantyDocument.objects.filter(doc_number="WRT-FUTURE").exists()
+        )
+
+    def test_update_form_changes_existing_document(self) -> None:
+        update_url = reverse(
+            "warranties:update",
+            args=[self.document_one.slug],
+        )
+        response = self.client.get(update_url)
+        self.assertContains(response, self.document_one.doc_number)
+
+        response = self.client.post(
+            update_url,
+            {
+                "doc_number": self.document_one.doc_number,
+                "client": self.client_one.pk,
+                "product": self.product_two.pk,
+                "seller": self.seller_one.pk,
+                "start_date": self.document_one.start_date,
+                "warranty_months": 36,
+                "end_date": self.document_one.end_date,
+            },
+        )
+        self.document_one.refresh_from_db()
+        self.assertRedirects(response, self.document_one.get_absolute_url())
+        self.assertEqual(self.document_one.product, self.product_two)
+        self.assertEqual(self.document_one.warranty_months, 36)
+        self.assertEqual(WarrantyDocument.objects.count(), 2)
+
+    def test_update_missing_document_returns_404(self) -> None:
+        response = self.client.get(
+            reverse("warranties:update", args=["missing-document"])
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_annul_requires_post_and_keeps_document(self) -> None:
+        annul_url = reverse("warranties:annul", args=[self.document_one.slug])
+        self.assertEqual(self.client.get(annul_url).status_code, 405)
+
+        response = self.client.post(annul_url)
+        self.document_one.refresh_from_db()
+        self.assertRedirects(response, self.document_one.get_absolute_url())
+        self.assertEqual(
+            self.document_one.state,
+            WarrantyDocument.State.ANNULLED,
+        )
+        self.assertTrue(
+            WarrantyDocument.objects.filter(pk=self.document_one.pk).exists()
+        )
+
+    def test_annul_post_is_protected_by_csrf(self) -> None:
+        csrf_client = DjangoTestClient(enforce_csrf_checks=True)
+        annul_url = reverse("warranties:annul", args=[self.document_one.slug])
+
+        response = csrf_client.post(annul_url)
+        self.assertEqual(response.status_code, 403)
+
+        csrf_client.get(self.document_one.get_absolute_url())
+        token = csrf_client.cookies["csrftoken"].value
+        response = csrf_client.post(
+            annul_url,
+            HTTP_X_CSRFTOKEN=token,
+        )
+        self.assertEqual(response.status_code, 302)
 
     def test_unknown_warranty_returns_404(self) -> None:
         response = self.client.get(
@@ -159,6 +302,8 @@ class WebPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["sort"], "expiry")
         self.assertEqual(response.context["selected_client"], "")
+        self.assertTrue(response.context["filter_form"].is_bound)
+        self.assertContains(response, "Выберите корректный вариант")
 
     def test_pagination_preserves_filter_parameters(self) -> None:
         for number in range(3, 9):

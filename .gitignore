@@ -6,6 +6,7 @@ __pycache__/
 htmlcov/
 db.sqlite3
 data/*_backup.sqlite
+media/
 
 # Виртуальное окружение
 venv/

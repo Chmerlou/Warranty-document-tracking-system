@@ -33,6 +33,15 @@
         </div>
     </header>
     <main id="main-content">
+        {% if messages %}
+            <div class="message-list" aria-label="Уведомления">
+                {% for message in messages %}
+                    <p class="message message--{{ message.tags }}" role="status">
+                        {{ message }}
+                    </p>
+                {% endfor %}
+            </div>
+        {% endif %}
         {% block content %}{% endblock %}
     </main>
     <footer class="site-footer">

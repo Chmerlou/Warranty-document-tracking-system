@@ -115,6 +115,12 @@ class WarrantyDocument(models.Model):
         help_text="Введите положительное количество полных месяцев.",
     )
     end_date = models.DateField(verbose_name="Дата окончания гарантии")
+    scan_image = models.ImageField(
+        upload_to="warranty_documents/%Y/%m/",
+        blank=True,
+        null=True,
+        verbose_name="Скан гарантийного документа",
+    )
     state = models.CharField(
         max_length=12,
         choices=State.choices,
