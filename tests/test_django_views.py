@@ -11,7 +11,14 @@ from django.db.models.deletion import ProtectedError
 from django.test import Client as DjangoTestClient
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
-from django.urls import reverse
+from django.urls import resolve, reverse
+from django.views.generic import (
+    CreateView,
+    DetailView,
+    ListView,
+    TemplateView,
+    UpdateView,
+)
 
 from clients.models import Client
 from warranties.models import Product, Seller, WarrantyDocument
@@ -65,6 +72,27 @@ class WebPageTests(TestCase):
         self.assertContains(response, "Гарантийные документы под контролем")
         self.assertEqual(response.context["document_count"], 2)
         self.assertEqual(response.context["active_count"], 1)
+
+    def test_pr13_routes_use_class_based_views(self) -> None:
+        """Проверить классы представлений, требуемые практической работой."""
+        routes_and_classes = (
+            (reverse("homepage:index"), TemplateView),
+            (reverse("warranties:list"), ListView),
+            (
+                self.document_one.get_absolute_url(),
+                DetailView,
+            ),
+            (reverse("warranties:create"), CreateView),
+            (
+                reverse("warranties:update", args=[self.document_one.slug]),
+                UpdateView,
+            ),
+        )
+
+        for url, expected_class in routes_and_classes:
+            with self.subTest(url=url):
+                view_class = resolve(url).func.view_class
+                self.assertTrue(issubclass(view_class, expected_class))
 
     def test_warranty_list_displays_orm_records(self) -> None:
         response = self.client.get(reverse("warranties:list"))

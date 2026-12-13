@@ -1,9 +1,5 @@
 {% extends "base.html" %}
 
-{% block title %}
-    {% if document %}{{ document.doc_number }}{% else %}Документ не найден{% endif %} | Гарантийный реестр
-{% endblock %}
-
 {% block content %}
     {% if document %}
         <section class="page-heading">

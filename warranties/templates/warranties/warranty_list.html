@@ -1,13 +1,9 @@
 {% extends "base.html" %}
 
-{% block title %}Гарантийные документы | Гарантийный реестр{% endblock %}
-
 {% block content %}
     <section class="page-heading">
-        <h1>Гарантийные документы</h1>
-        <p class="lead-copy">
-            Реестр товаров, клиентов, продавцов и сроков гарантии.
-        </p>
+        <h1>{{ title }}</h1>
+        <p class="lead-copy">{{ page_description }}</p>
         <p class="record-count">Найдено документов: {{ document_count }}</p>
         <div class="action-row mt-4">
             <a class="button-link" href="{% url 'warranties:create' %}">

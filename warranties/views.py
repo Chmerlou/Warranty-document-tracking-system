@@ -1,7 +1,6 @@
 """Страницы гарантийных документов на основе Django ORM."""
 
 from django.contrib import messages
-from django.core.paginator import Paginator
 from django.db.models import (
     Avg,
     Case,
@@ -18,8 +17,10 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
 from clients.models import Client
+from warranty_tracker.utils import DataMixin
 
 from .forms import WarrantyDocumentForm, WarrantyFilterForm
 from .models import WarrantyDocument
@@ -39,111 +40,127 @@ def _status_expression(today):
     )
 
 
-def warranty_list(request: HttpRequest) -> HttpResponse:
-    """Показать документы с поиском, фильтрами, сортировкой и страницами."""
-    today = timezone.localdate()
-    form = WarrantyFilterForm(request.GET or None)
-    query = ""
-    status = ""
-    client = None
-    sort = "expiry"
-    if form.is_bound and form.is_valid():
-        query = form.cleaned_data.get("q", "").strip()
-        status = form.cleaned_data.get("status", "")
-        client = form.cleaned_data.get("client")
-        sort = form.cleaned_data.get("sort") or "expiry"
+class WarrantyListView(DataMixin, ListView):
+    """Показать документы с фильтрами и встроенной пагинацией ListView."""
 
-    documents = WarrantyDocument.objects.all()
-    if query:
-        documents = documents.filter(
-            Q(doc_number__icontains=query)
-            | Q(client__name__icontains=query)
-            | Q(product__name__icontains=query)
-            | Q(seller__name__icontains=query)
+    model = WarrantyDocument
+    template_name = "warranties/warranty_list.html"
+    context_object_name = "documents"
+    title_page = "Гарантийные документы"
+    extra_context = {
+        "page_description": (
+            "Реестр товаров, клиентов, продавцов и сроков гарантии."
         )
-    if status == "active":
-        documents = documents.active()
-    elif status == "expired":
-        documents = documents.expired()
-    elif status == "today":
-        documents = documents.active().ending_on(today)
-    elif status == "annulled":
-        documents = documents.annulled()
-    else:
-        status = ""
-    if client is not None:
-        documents = documents.filter(client=client)
-
-    sort_fields = {
-        "expiry": ("end_date", "doc_number"),
-        "expiry_desc": ("-end_date", "doc_number"),
-        "product": ("product__name", "doc_number"),
-        "client": ("client__name", "doc_number"),
     }
-    if sort not in sort_fields:
-        sort = "expiry"
+    allow_empty = True
 
-    documents = (
-        documents.annotate(
-            product_name=F("product__name"),
-            client_name=F("client__name"),
-            seller_name=F("seller__name"),
-            status=_status_expression(today),
+    def get_queryset(self):
+        today = timezone.localdate()
+        self.filter_form = WarrantyFilterForm(self.request.GET or None)
+        self.query = ""
+        self.status = ""
+        self.client = None
+        self.sort = "expiry"
+        if self.filter_form.is_bound and self.filter_form.is_valid():
+            self.query = self.filter_form.cleaned_data.get("q", "").strip()
+            self.status = self.filter_form.cleaned_data.get("status", "")
+            self.client = self.filter_form.cleaned_data.get("client")
+            self.sort = self.filter_form.cleaned_data.get("sort") or "expiry"
+
+        documents = WarrantyDocument.objects.all()
+        if self.query:
+            documents = documents.filter(
+                Q(doc_number__icontains=self.query)
+                | Q(client__name__icontains=self.query)
+                | Q(product__name__icontains=self.query)
+                | Q(seller__name__icontains=self.query)
+            )
+        if self.status == "active":
+            documents = documents.active()
+        elif self.status == "expired":
+            documents = documents.expired()
+        elif self.status == "today":
+            documents = documents.active().ending_on(today)
+        elif self.status == "annulled":
+            documents = documents.annulled()
+        else:
+            self.status = ""
+        if self.client is not None:
+            documents = documents.filter(client=self.client)
+
+        sort_fields = {
+            "expiry": ("end_date", "doc_number"),
+            "expiry_desc": ("-end_date", "doc_number"),
+            "product": ("product__name", "doc_number"),
+            "client": ("client__name", "doc_number"),
+        }
+        if self.sort not in sort_fields:
+            self.sort = "expiry"
+
+        return (
+            documents.annotate(
+                product_name=F("product__name"),
+                client_name=F("client__name"),
+                seller_name=F("seller__name"),
+                status=_status_expression(today),
+            )
+            .values(
+                "id",
+                "slug",
+                "doc_number",
+                "client_id",
+                "product_name",
+                "client_name",
+                "seller_name",
+                "start_date",
+                "warranty_months",
+                "end_date",
+                "status",
+                "state",
+                "is_extended_warranty",
+            )
+            .order_by(*sort_fields[self.sort])
         )
-        .values(
-            "id",
-            "slug",
-            "doc_number",
-            "client_id",
-            "product_name",
-            "client_name",
-            "seller_name",
-            "start_date",
-            "warranty_months",
-            "end_date",
-            "status",
-            "state",
-            "is_extended_warranty",
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.update(
+            {
+                "document_count": context["paginator"].count,
+                "filter_form": self.filter_form,
+                "query": self.query,
+                "selected_status": self.status,
+                "selected_client": (
+                    str(self.client.pk) if self.client else ""
+                ),
+                "sort": self.sort,
+            }
         )
-        .order_by(*sort_fields[sort])
-    )
-    paginator = Paginator(documents, 5)
-    page_obj = paginator.get_page(request.GET.get("page"))
-
-    return render(
-        request,
-        "warranties/warranty_list.html",
-        {
-            "documents": page_obj,
-            "page_obj": page_obj,
-            "document_count": paginator.count,
-            "filter_form": form,
-            "query": query,
-            "selected_status": status,
-            "selected_client": str(client.pk) if client else "",
-            "sort": sort,
-        },
-    )
+        return context
 
 
-def warranty_detail(
-    request: HttpRequest,
-    slug: str,
-) -> HttpResponse:
-    """Показать документ и связанные объекты либо вернуть 404."""
-    document = get_object_or_404(
-        WarrantyDocument.objects.select_related(
+class WarrantyDetailView(DataMixin, DetailView):
+    """Показать один документ, заранее загрузив связанные объекты."""
+
+    model = WarrantyDocument
+    template_name = "warranties/warranty_detail.html"
+    context_object_name = "document"
+    slug_field = "slug"
+    slug_url_kwarg = "slug"
+
+    def get_queryset(self):
+        return WarrantyDocument.objects.select_related(
             "client",
             "product",
             "seller",
-        ),
-        slug=slug,
-    )
-    return render(
-        request,
-        "warranties/warranty_detail.html",
-        {"document": document},
-    )
+        )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        return self.get_mixin_context(
+            context,
+            title=f"Документ {self.object.doc_number}",
+        )
 
 
 def warranty_detail_by_id(
@@ -155,64 +172,60 @@ def warranty_detail_by_id(
     return redirect(document.get_absolute_url())
 
 
-def warranty_create(request: HttpRequest) -> HttpResponse:
-    """Создать гарантийный документ после проверки ModelForm."""
-    if request.method == "POST":
-        form = WarrantyDocumentForm(request.POST, request.FILES)
-        if form.is_valid():
-            document = form.save()
-            messages.success(request, "Гарантийный документ создан.")
-            return redirect(document)
-    else:
-        form = WarrantyDocumentForm(
-            initial={"start_date": timezone.localdate()}
+class WarrantyCreateView(DataMixin, CreateView):
+    """Создать гарантийный документ средствами CreateView."""
+
+    model = WarrantyDocument
+    form_class = WarrantyDocumentForm
+    template_name = "warranties/warranty_form.html"
+    context_object_name = "document"
+    title_page = "Новый гарантийный документ"
+
+    def get_initial(self):
+        initial = super().get_initial()
+        initial["start_date"] = timezone.localdate()
+        return initial
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        return self.get_mixin_context(
+            context,
+            is_editing=False,
+            submit_label="Создать документ",
         )
 
-    return render(
-        request,
-        "warranties/warranty_form.html",
-        {
-            "form": form,
-            "is_editing": False,
-            "page_title": "Новый гарантийный документ",
-            "submit_label": "Создать документ",
-        },
-    )
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        messages.success(self.request, "Гарантийный документ создан.")
+        return response
 
 
-def warranty_update(
-    request: HttpRequest,
-    slug: str,
-) -> HttpResponse:
-    """Изменить существующий документ через ModelForm и instance."""
-    document = get_object_or_404(WarrantyDocument, slug=slug)
-    if request.method == "POST":
-        form = WarrantyDocumentForm(
-            request.POST,
-            request.FILES,
-            instance=document,
+class WarrantyUpdateView(DataMixin, UpdateView):
+    """Изменить гарантийный документ средствами UpdateView."""
+
+    model = WarrantyDocument
+    form_class = WarrantyDocumentForm
+    template_name = "warranties/warranty_form.html"
+    context_object_name = "document"
+    slug_field = "slug"
+    slug_url_kwarg = "slug"
+    title_page = "Редактирование гарантийного документа"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        return self.get_mixin_context(
+            context,
+            is_editing=True,
+            submit_label="Сохранить изменения",
         )
-        if form.is_valid():
-            document = form.save()
-            messages.success(
-                request,
-                "Изменения гарантийного документа сохранены.",
-            )
-            return redirect(document)
-    else:
-        form = WarrantyDocumentForm(instance=document)
 
-    return render(
-        request,
-        "warranties/warranty_form.html",
-        {
-            "document": document,
-            "form": form,
-            "is_editing": True,
-            "page_title": f"Редактирование {document.doc_number}",
-            "submit_label": "Сохранить изменения",
-        },
-    )
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        messages.success(
+            self.request,
+            "Изменения гарантийного документа сохранены.",
+        )
+        return response
 
 
 @require_POST
