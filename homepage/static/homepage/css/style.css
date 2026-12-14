@@ -99,6 +99,8 @@ select:focus-visible,
 .site-nav {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
     gap: 4px;
 }
 
@@ -119,6 +121,26 @@ select:focus-visible,
 .site-nav__link.is-active {
     background: var(--surface-strong);
     color: var(--ink);
+}
+
+button.site-nav__link {
+    border: 0;
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+}
+
+.nav-logout {
+    margin: 0;
+}
+
+.manager-badge {
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: var(--success-bg);
+    color: var(--success-text);
+    font-size: 0.8rem;
+    font-weight: 750;
 }
 
 .site-nav__link:active,
@@ -356,6 +378,24 @@ p {
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--surface);
+}
+
+.auth-form {
+    max-width: 640px;
+}
+
+.auth-form input[type="text"],
+.auth-form input[type="email"],
+.auth-form input[type="password"] {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
 }
 
 .document-form__grid {
@@ -682,6 +722,14 @@ p {
         justify-content: center;
         padding: 9px;
         font-size: 0.94rem;
+    }
+
+    .nav-logout,
+    .nav-logout .site-nav__link,
+    .manager-badge {
+        width: 100%;
+        text-align: center;
+        justify-content: center;
     }
 
     main {

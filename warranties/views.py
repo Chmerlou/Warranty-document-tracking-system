@@ -1,6 +1,8 @@
 """Страницы гарантийных документов на основе Django ORM."""
 
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import (
     Avg,
     Case,
@@ -40,7 +42,15 @@ def _status_expression(today):
     )
 
 
-class WarrantyListView(DataMixin, ListView):
+def documents_available_to(user):
+    """Вернуть документы пользователя либо все документы для менеджера."""
+    documents = WarrantyDocument.objects.all()
+    if user.has_perm("warranties.change_warrantydocument"):
+        return documents
+    return documents.filter(owner=user)
+
+
+class WarrantyListView(LoginRequiredMixin, DataMixin, ListView):
     """Показать документы с фильтрами и встроенной пагинацией ListView."""
 
     model = WarrantyDocument
@@ -67,7 +77,7 @@ class WarrantyListView(DataMixin, ListView):
             self.client = self.filter_form.cleaned_data.get("client")
             self.sort = self.filter_form.cleaned_data.get("sort") or "expiry"
 
-        documents = WarrantyDocument.objects.all()
+        documents = documents_available_to(self.request.user)
         if self.query:
             documents = documents.filter(
                 Q(doc_number__icontains=self.query)
@@ -139,7 +149,7 @@ class WarrantyListView(DataMixin, ListView):
         return context
 
 
-class WarrantyDetailView(DataMixin, DetailView):
+class WarrantyDetailView(LoginRequiredMixin, DataMixin, DetailView):
     """Показать один документ, заранее загрузив связанные объекты."""
 
     model = WarrantyDocument
@@ -149,10 +159,11 @@ class WarrantyDetailView(DataMixin, DetailView):
     slug_url_kwarg = "slug"
 
     def get_queryset(self):
-        return WarrantyDocument.objects.select_related(
+        return documents_available_to(self.request.user).select_related(
             "client",
             "product",
             "seller",
+            "owner",
         )
 
     def get_context_data(self, **kwargs):
@@ -163,16 +174,20 @@ class WarrantyDetailView(DataMixin, DetailView):
         )
 
 
+@login_required
 def warranty_detail_by_id(
     request: HttpRequest,
     document_id: int,
 ) -> HttpResponse:
     """Сохранить старые числовые адреса и перенаправить на slug."""
-    document = get_object_or_404(WarrantyDocument, pk=document_id)
+    document = get_object_or_404(
+        documents_available_to(request.user),
+        pk=document_id,
+    )
     return redirect(document.get_absolute_url())
 
 
-class WarrantyCreateView(DataMixin, CreateView):
+class WarrantyCreateView(LoginRequiredMixin, DataMixin, CreateView):
     """Создать гарантийный документ средствами CreateView."""
 
     model = WarrantyDocument
@@ -195,12 +210,13 @@ class WarrantyCreateView(DataMixin, CreateView):
         )
 
     def form_valid(self, form):
+        form.instance.owner = self.request.user
         response = super().form_valid(form)
         messages.success(self.request, "Гарантийный документ создан.")
         return response
 
 
-class WarrantyUpdateView(DataMixin, UpdateView):
+class WarrantyUpdateView(LoginRequiredMixin, DataMixin, UpdateView):
     """Изменить гарантийный документ средствами UpdateView."""
 
     model = WarrantyDocument
@@ -210,6 +226,9 @@ class WarrantyUpdateView(DataMixin, UpdateView):
     slug_field = "slug"
     slug_url_kwarg = "slug"
     title_page = "Редактирование гарантийного документа"
+
+    def get_queryset(self):
+        return documents_available_to(self.request.user)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -228,16 +247,22 @@ class WarrantyUpdateView(DataMixin, UpdateView):
         return response
 
 
+@login_required
 @require_POST
 def warranty_annul(
     request: HttpRequest,
     slug: str,
 ) -> HttpResponse:
     """Аннулировать действующий документ, сохранив запись в истории."""
+    documents = WarrantyDocument.objects.exclude(
+        state=WarrantyDocument.State.ANNULLED
+    )
+    if not request.user.has_perm(
+        "warranties.annul_any_warrantydocument"
+    ):
+        documents = documents.filter(owner=request.user)
     document = get_object_or_404(
-        WarrantyDocument.objects.exclude(
-            state=WarrantyDocument.State.ANNULLED
-        ),
+        documents,
         slug=slug,
     )
     document.state = WarrantyDocument.State.ANNULLED
@@ -246,16 +271,18 @@ def warranty_annul(
     return redirect(document)
 
 
+@login_required
 def warranty_search(request: HttpRequest) -> HttpResponse:
     """Найти документы по номеру и нескольким связанным полям."""
     query = request.GET.get("q", "").strip()
     documents = WarrantyDocument.objects.none()
     if query:
         documents = (
-            WarrantyDocument.objects.select_related(
+            documents_available_to(request.user).select_related(
                 "client",
                 "product",
                 "seller",
+                "owner",
             )
             .filter(
                 Q(doc_number__icontains=query)

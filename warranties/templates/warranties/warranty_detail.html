@@ -16,6 +16,10 @@
                         {{ document.client_name }}
                     </a>
                 </dd>
+                {% if is_manager %}
+                    <dt>Владелец записи</dt>
+                    <dd>{{ document.owner|default:"Не назначен" }}</dd>
+                {% endif %}
                 <dt>Продавец</dt>
                 <dd>{{ document.seller_name }}</dd>
                 <dt>Дата начала</dt>

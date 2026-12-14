@@ -4,6 +4,8 @@ from django.db.models import Count, Min
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
 
+from warranties.views import documents_available_to
+
 from .models import Client
 
 
@@ -27,10 +29,15 @@ def client_detail(
 ) -> HttpResponse:
     """Показать клиента и документы через обратную связь модели."""
     client = get_object_or_404(Client, pk=client_id)
-    documents = client.warranty_documents.select_related(
+    if request.user.is_authenticated:
+        documents = documents_available_to(request.user).filter(client=client)
+    else:
+        documents = client.warranty_documents.none()
+    documents = documents.select_related(
         "client",
         "product",
         "seller",
+        "owner",
     ).order_by("end_date", "doc_number")
 
     return render(

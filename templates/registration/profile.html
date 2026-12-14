@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}Мой профиль | {{ site_name }}{% endblock %}
+
+{% block content %}
+    <section class="page-heading">
+        <h1>Мой профиль</h1>
+        <p class="lead-copy">Измените имя для отображения или электронную почту.</p>
+    </section>
+    <form class="document-form auth-form" method="post">
+        {% csrf_token %}
+        <div class="form-field">
+            <label for="profile-username">Логин</label>
+            <input id="profile-username" class="form-control" value="{{ object.username }}" readonly>
+        </div>
+        {% include "registration/includes/form_fields.html" %}
+        <div class="form-actions">
+            <button class="button-link" type="submit">Сохранить изменения</button>
+        </div>
+    </form>
+{% endblock %}

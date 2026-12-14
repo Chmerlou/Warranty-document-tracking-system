@@ -1,5 +1,6 @@
 """Django-модели гарантийных документов и связанных справочников."""
 
+from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Case, Value, When
@@ -108,6 +109,14 @@ class WarrantyDocument(models.Model):
         related_name="warranty_documents",
         verbose_name="Продавец",
     )
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="warranty_documents",
+        blank=True,
+        null=True,
+        verbose_name="Владелец записи",
+    )
     start_date = models.DateField(verbose_name="Дата начала гарантии")
     warranty_months = models.PositiveIntegerField(
         validators=[MinValueValidator(1)],
@@ -214,6 +223,12 @@ class WarrantyDocument(models.Model):
         ordering = ["end_date", "doc_number"]
         verbose_name = "Гарантийный документ"
         verbose_name_plural = "Гарантийные документы"
+        permissions = [
+            (
+                "annul_any_warrantydocument",
+                "Может аннулировать любые гарантийные документы",
+            ),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(warranty_months__gt=0),

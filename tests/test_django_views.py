@@ -53,6 +53,7 @@ class WebPageTests(TestCase):
             start_date=today - timedelta(days=30),
             warranty_months=24,
             end_date=today + timedelta(days=700),
+            owner=cls.admin_user,
         )
         cls.document_two = WarrantyDocument.objects.create(
             doc_number="WRT-2026-002",
@@ -62,7 +63,11 @@ class WebPageTests(TestCase):
             start_date=today - timedelta(days=700),
             warranty_months=12,
             end_date=today - timedelta(days=1),
+            owner=cls.admin_user,
         )
+
+    def setUp(self) -> None:
+        self.client.force_login(self.admin_user)
 
     def test_homepage_uses_orm_summary(self) -> None:
         response = self.client.get(reverse("homepage:index"))
@@ -108,7 +113,7 @@ class WebPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Иванов Иван Иванович")
         self.assertContains(response, "ООО «ТехноМир»")
-        self.assertLessEqual(len(queries), 2)
+        self.assertLessEqual(len(queries), 4)
 
     def test_create_form_get_and_valid_post(self) -> None:
         create_url = reverse("warranties:create")
@@ -241,6 +246,7 @@ class WebPageTests(TestCase):
         response = csrf_client.post(annul_url)
         self.assertEqual(response.status_code, 403)
 
+        csrf_client.force_login(self.admin_user)
         csrf_client.get(self.document_one.get_absolute_url())
         token = csrf_client.cookies["csrftoken"].value
         response = csrf_client.post(

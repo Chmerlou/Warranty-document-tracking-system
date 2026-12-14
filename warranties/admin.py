@@ -71,6 +71,7 @@ class WarrantyDocumentAdmin(admin.ModelAdmin):
         "client",
         "product",
         "seller",
+        "owner",
         "end_date",
         "status_label",
         "is_extended_warranty",
@@ -83,6 +84,8 @@ class WarrantyDocumentAdmin(admin.ModelAdmin):
         "client__name",
         "product__name",
         "seller__name",
+        "owner__username",
+        "owner__name",
     )
     list_filter = (
         "state",
@@ -91,12 +94,13 @@ class WarrantyDocumentAdmin(admin.ModelAdmin):
         "client",
         "product",
         "seller",
+        "owner",
     )
     ordering = ("end_date", "doc_number")
     list_per_page = 20
-    list_select_related = ("client", "product", "seller")
+    list_select_related = ("client", "product", "seller", "owner")
     readonly_fields = ("id", "slug", "is_extended_warranty", "status_label")
-    autocomplete_fields = ("client", "product", "seller")
+    autocomplete_fields = ("client", "product", "seller", "owner")
     date_hierarchy = "end_date"
     actions = ("annul_documents", "restore_documents")
     view_on_site = True

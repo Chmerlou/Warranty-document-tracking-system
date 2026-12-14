@@ -4,9 +4,15 @@ __pycache__/
 .pytest_cache/
 .coverage
 htmlcov/
+.env
+.env.*
+*.pem
+*.key
 db.sqlite3
+db.*.sqlite3
 data/*_backup.sqlite
 media/
+sent_emails/
 
 # Виртуальное окружение
 venv/

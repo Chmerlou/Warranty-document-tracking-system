@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block title %}Регистрация | {{ site_name }}{% endblock %}
+
+{% block content %}
+    <section class="page-heading">
+        <h1>Регистрация</h1>
+        <p class="lead-copy">
+            Создайте учётную запись для работы со своими гарантийными документами.
+        </p>
+    </section>
+    <form class="document-form auth-form" method="post">
+        {% csrf_token %}
+        {% include "registration/includes/form_fields.html" %}
+        <div class="form-actions">
+            <button class="button-link" type="submit">Зарегистрироваться</button>
+            <a class="button-link button-link--secondary" href="{% url 'users:login' %}">
+                Уже есть аккаунт
+            </a>
+        </div>
+    </form>
+{% endblock %}

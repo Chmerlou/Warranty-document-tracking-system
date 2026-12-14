@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block title %}Вход | {{ site_name }}{% endblock %}
+
+{% block content %}
+    <section class="page-heading">
+        <h1>Вход в систему</h1>
+        <p class="lead-copy">Введите логин и пароль своей учётной записи.</p>
+    </section>
+    <form class="document-form auth-form" method="post">
+        {% csrf_token %}
+        {% include "registration/includes/form_fields.html" %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <div class="form-actions">
+            <button class="button-link" type="submit">Войти</button>
+        </div>
+        <p><a href="{% url 'users:password_reset' %}">Забыли пароль?</a></p>
+        <p>
+            Нет учётной записи?
+            <a href="{% url 'users:register' %}">Зарегистрироваться</a>
+        </p>
+    </form>
+{% endblock %}
